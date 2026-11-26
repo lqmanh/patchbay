@@ -51,3 +51,12 @@ fn creates_regex_rules_only_when_valid() {
     assert_eq!(create_rule("(?=bad)", RuleKind::Regex), None);
     assert_eq!(create_rule("not a domain", RuleKind::Domain), None);
 }
+
+#[test]
+fn creates_geosite_rules_from_tags() {
+    let rule = create_rule(" Reddit ", RuleKind::Geosite).expect("rule");
+    assert_eq!(rule.value, "reddit");
+    assert_eq!(rule.kind, RuleKind::Geosite);
+    assert_eq!(create_rule("not a tag", RuleKind::Geosite), None);
+    assert_eq!(create_rule("", RuleKind::Geosite), None);
+}

@@ -1,3 +1,4 @@
+use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use gpui_kit::component::{IconName, Theme, ThemeMode};
@@ -7,6 +8,7 @@ use patchbay_core::config::{self, AppConfig, DirectDns, Mode};
 use patchbay_core::daemon::{self, DaemonStatus};
 use patchbay_core::domains::{self, RuleKind};
 use patchbay_core::engine::singbox::Singbox;
+use patchbay_core::geosite;
 use patchbay_core::interception::{self, InterceptionStatus};
 use patchbay_core::options;
 use patchbay_core::paths::Paths;
@@ -109,6 +111,13 @@ struct StatusSnapshot {
     ready: Option<bool>,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum GeositeIndex {
+    Loading,
+    Ready(Arc<Vec<String>>),
+    Unavailable,
+}
+
 pub struct AppState {
     pub paths: Paths,
     pub platform: MacPlatform,
@@ -122,9 +131,11 @@ pub struct AppState {
     pub log_dropped: usize,
     pub ready: Option<bool>,
     pub busy: bool,
+    pub geosite_index: GeositeIndex,
     log_stamp: Option<(u64, SystemTime)>,
     log_polling: bool,
     log_poll_task: Option<Task<()>>,
+    geosite_index_refreshing: bool,
     refresh_in_flight: bool,
     refresh_pending: bool,
 }
@@ -151,9 +162,11 @@ impl AppState {
             log_dropped: 0,
             ready: None,
             busy: false,
+            geosite_index: GeositeIndex::Loading,
             log_stamp: None,
             log_polling: true,
             log_poll_task: None,
+            geosite_index_refreshing: false,
             refresh_in_flight: false,
             refresh_pending: false,
         })
@@ -213,11 +226,50 @@ impl AppState {
     }
 
     pub fn start(&mut self, cx: &mut Context<Self>) {
+        self.load_geosite_index(cx);
         self.refresh_log(cx);
         self.refresh_status_inner(cx, true);
 
         poll_every(cx, STATUS_POLL_INTERVAL, |this, cx| this.refresh_status(cx)).detach();
         self.start_log_poll(cx);
+    }
+
+    fn load_geosite_index(&mut self, cx: &mut Context<Self>) {
+        let cache_dir = self.paths.cache_dir();
+        if let Some(names) = geosite::read_cached_index(&cache_dir) {
+            self.geosite_index = GeositeIndex::Ready(Arc::new(names));
+            if !geosite::index_is_stale(&cache_dir) {
+                return;
+            }
+        }
+        self.refresh_geosite_index(cx);
+    }
+
+    pub fn refresh_geosite_index(&mut self, cx: &mut Context<Self>) {
+        if self.geosite_index_refreshing {
+            return;
+        }
+        self.geosite_index_refreshing = true;
+        if matches!(&self.geosite_index, GeositeIndex::Unavailable) {
+            self.geosite_index = GeositeIndex::Loading;
+            cx.notify();
+        }
+        let cache_dir = self.paths.cache_dir();
+        spawn_task(
+            cx,
+            move || geosite::refresh_index(&cache_dir),
+            |this, names, cx| {
+                this.geosite_index_refreshing = false;
+                match names {
+                    Some(names) => this.geosite_index = GeositeIndex::Ready(Arc::new(names)),
+                    None if matches!(&this.geosite_index, GeositeIndex::Loading) => {
+                        this.geosite_index = GeositeIndex::Unavailable;
+                    }
+                    None => {}
+                }
+                cx.notify();
+            },
+        );
     }
 
     /// Only a window shows the log, so while none is open, stop polling it

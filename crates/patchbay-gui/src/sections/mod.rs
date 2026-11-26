@@ -1,3 +1,4 @@
+pub mod geosite_list;
 pub mod log;
 pub mod rules;
 pub mod servers;

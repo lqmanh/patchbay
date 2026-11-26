@@ -74,6 +74,25 @@ fn sanitize_parses_direct_dns_and_falls_back_to_system() {
 }
 
 #[test]
+fn sanitize_keeps_geosite_rules_and_drops_unsafe_tags() {
+    let sanitized = sanitize_config(&json!({
+        "domains": [
+            { "id": "s", "value": " Reddit ", "kind": "geosite", "enabled": true },
+            { "id": "bad", "value": "../x", "kind": "geosite", "enabled": true }
+        ]
+    }));
+    assert_eq!(
+        sanitized.domains,
+        vec![patchbay_core::domains::DomainRule {
+            id: "s".into(),
+            value: "reddit".into(),
+            kind: RuleKind::Geosite,
+            enabled: true,
+        }]
+    );
+}
+
+#[test]
 fn parse_port_text_rejects_privileged_and_invalid_ports() {
     for text in ["", "0", "22", "80", "443", "1023", "65536", "nope"] {
         assert_eq!(parse_port_text(text), None, "{text:?}");

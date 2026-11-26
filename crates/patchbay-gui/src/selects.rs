@@ -15,6 +15,26 @@ fn middle_truncated(text: impl Into<SharedString>) -> Div {
         .child(text.into())
 }
 
+/// A select item pairing a value with its label, for values that don't
+/// implement `SelectItem` themselves.
+#[derive(Clone, PartialEq)]
+pub struct LabeledItem<V> {
+    pub value: V,
+    pub label: SharedString,
+}
+
+impl<V: Clone + PartialEq + 'static> SelectItem for LabeledItem<V> {
+    type Value = V;
+
+    fn title(&self) -> SharedString {
+        self.label.clone()
+    }
+
+    fn value(&self) -> &V {
+        &self.value
+    }
+}
+
 /// A short name for the closed dropdown, with muted details in the open list.
 #[derive(Clone, PartialEq)]
 pub struct DetailItem<V> {
@@ -76,30 +96,12 @@ pub fn direct_dns_items() -> Vec<DetailItem<DirectDns>> {
         .collect()
 }
 
-#[derive(Clone, PartialEq)]
-pub struct ThemeItem {
-    pub pref: ThemePref,
-    pub label: &'static str,
-}
-
-impl SelectItem for ThemeItem {
-    type Value = ThemePref;
-
-    fn title(&self) -> SharedString {
-        self.label.into()
-    }
-
-    fn value(&self) -> &ThemePref {
-        &self.pref
-    }
-}
-
-pub fn theme_items() -> Vec<ThemeItem> {
+pub fn theme_items() -> Vec<LabeledItem<ThemePref>> {
     ThemePref::ALL
         .into_iter()
-        .map(|pref| ThemeItem {
-            pref,
-            label: pref.label(),
+        .map(|pref| LabeledItem {
+            value: pref,
+            label: pref.label().into(),
         })
         .collect()
 }
@@ -118,6 +120,13 @@ impl SelectItem for ServerItem {
 
     fn title(&self) -> SharedString {
         format!("{} · {}", self.0.name, self.0.protocol.label()).into()
+    }
+
+    fn matches(&self, query: &str) -> bool {
+        let query = query.to_lowercase();
+        self.0.name.to_lowercase().contains(&query)
+            || self.0.protocol.label().to_lowercase().contains(&query)
+            || self.0.file.to_lowercase().contains(&query)
     }
 
     fn display_title(&self) -> Option<AnyElement> {

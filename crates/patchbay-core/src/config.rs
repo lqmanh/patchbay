@@ -131,8 +131,7 @@ pub fn sanitize_config(input: &Value) -> AppConfig {
 }
 
 fn parse_rule(value: &Value) -> Option<DomainRule> {
-    let rule = DomainRule::deserialize(value).ok()?;
-    (!rule.value.is_empty()).then_some(rule)
+    DomainRule::deserialize(value).ok()?.normalized()
 }
 
 pub fn load_config(paths: &Paths) -> AppConfig {

@@ -17,12 +17,20 @@ pub struct EngineOptions {
 pub trait TunnelEngine {
     fn id(&self) -> &'static str;
     fn resolve_binary(&self) -> Option<PathBuf>;
+
+    /// Writes engine files needed by the generated config, such as seed rule
+    /// sets. Runs before every config render.
+    fn prepare_files(&self, _cache_dir: &Path) -> anyhow::Result<()> {
+        Ok(())
+    }
+
     fn render_config(
         &self,
         protocol: Protocol,
         server_conf: &str,
         profile: &Path,
         options: &EngineOptions,
+        cache_dir: &Path,
     ) -> anyhow::Result<String>;
     fn run_args(&self, config_path: &Path) -> Vec<String>;
 

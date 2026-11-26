@@ -77,8 +77,15 @@ pub fn write_generated_config(
     engine.check_binary(&binary)?;
     let server_conf = servers::read_server_config(paths, &options.server_file)?;
     let profile = servers::server_path(paths, &options.server_file);
-    let config = engine.render_config(options.protocol, &server_conf, &profile, &options.engine)?;
     paths.ensure_dirs()?;
+    engine.prepare_files(&paths.cache_dir())?;
+    let config = engine.render_config(
+        options.protocol,
+        &server_conf,
+        &profile,
+        &options.engine,
+        &paths.cache_dir(),
+    )?;
     write_private(&paths.daemon_config_file(), &config)
 }
 

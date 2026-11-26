@@ -5,6 +5,7 @@ pub mod config;
 pub mod daemon;
 pub mod domains;
 pub mod engine;
+pub mod geosite;
 pub mod interception;
 pub mod json;
 pub mod options;

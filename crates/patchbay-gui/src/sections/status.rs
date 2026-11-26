@@ -40,7 +40,7 @@ impl AppShell {
             let items: Vec<ServerItem> = state.servers.iter().map(ServerItem::new).collect();
             self.servers = state.servers.clone();
             self.server_select
-                .update(cx, |select, cx| select.set_items(items, window, cx));
+                .update(cx, |select, cx| select.set_items(items.into(), window, cx));
         }
         if active_changed {
             self.server_select.update(cx, |select, cx| match &active {

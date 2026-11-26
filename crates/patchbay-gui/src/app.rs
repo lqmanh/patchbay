@@ -1,7 +1,7 @@
 use gpui_kit::component::{
-    ActiveTheme, Icon, IconName, IndexPath, Sizable, StyledExt as _, TitleBar, h_flex,
+    ActiveTheme, Icon, IconName, Sizable, StyledExt as _, TitleBar, h_flex,
     input::{InputEvent, InputState},
-    select::{SelectEvent, SelectItem, SelectState},
+    select::{SearchableVec, SelectState},
     sidebar::{Sidebar, SidebarCollapsible, SidebarMenu, SidebarMenuItem, SidebarToggleButton},
     v_flex,
 };
@@ -13,9 +13,10 @@ use patchbay_core::servers::Server;
 
 use crate::frame::WindowFrame;
 use crate::selects::{
-    DetailItem, ServerItem, ThemeItem, direct_dns_items, mode_items, theme_items,
+    DetailItem, LabeledItem, ServerItem, direct_dns_items, mode_items, theme_items,
 };
 use crate::state::{AppState, ThemePref};
+use crate::widgets::{searchable_select, select};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Section {
@@ -46,10 +47,10 @@ pub struct AppShell {
     pub(crate) servers_scroll: ScrollHandle,
     pub(crate) rules_scroll: ScrollHandle,
     pub(crate) port_input: Entity<InputState>,
-    pub(crate) server_select: Entity<SelectState<Vec<ServerItem>>>,
+    pub(crate) server_select: Entity<SelectState<SearchableVec<ServerItem>>>,
     pub(crate) servers: Vec<Server>,
     pub(crate) mode_select: Entity<SelectState<Vec<DetailItem<Mode>>>>,
-    pub(crate) theme_select: Entity<SelectState<Vec<ThemeItem>>>,
+    pub(crate) theme_select: Entity<SelectState<Vec<LabeledItem<ThemePref>>>>,
     pub(crate) direct_dns_select: Entity<SelectState<Vec<DetailItem<DirectDns>>>>,
     _port_input: Subscription,
     _server_select: Subscription,
@@ -135,7 +136,7 @@ impl AppShell {
             },
         );
 
-        let (server_select, server_subscription) = select(
+        let (server_select, server_subscription) = searchable_select(
             cx,
             window,
             Vec::<ServerItem>::new(),
@@ -394,28 +395,4 @@ impl Render for AppShell {
                     .child(div().flex_1().min_w_0().h_full().child(content)),
             )
     }
-}
-
-fn select<T>(
-    cx: &mut Context<AppShell>,
-    window: &mut Window,
-    items: Vec<T>,
-    selected: Option<&T::Value>,
-    on_confirm: impl Fn(&mut AppShell, T::Value, &mut Window, &mut Context<AppShell>) + 'static,
-) -> (Entity<SelectState<Vec<T>>>, Subscription)
-where
-    T: SelectItem + 'static,
-{
-    let index = selected.and_then(|value| items.iter().position(|item| item.value() == value));
-    let select = cx.new(|cx| SelectState::new(items, index.map(IndexPath::new), window, cx));
-    let subscription = cx.subscribe_in(
-        &select,
-        window,
-        move |this, _, event: &SelectEvent<Vec<T>>, window, cx| {
-            if let SelectEvent::Confirm(Some(value)) = event {
-                on_confirm(this, value.clone(), window, cx);
-            }
-        },
-    );
-    (select, subscription)
 }

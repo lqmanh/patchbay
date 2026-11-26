@@ -1,10 +1,13 @@
 use serde::{Deserialize, Serialize};
 
+use crate::geosite;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum RuleKind {
     Domain,
     Regex,
+    Geosite,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -13,6 +16,19 @@ pub struct DomainRule {
     pub value: String,
     pub kind: RuleKind,
     pub enabled: bool,
+}
+
+impl DomainRule {
+    /// The rule with its value normalized for its kind; `None` when the
+    /// value can't be valid for it.
+    pub fn normalized(mut self) -> Option<Self> {
+        self.value = match self.kind {
+            RuleKind::Domain => normalize_domain(&self.value)?,
+            RuleKind::Regex => self.value.trim().to_string(),
+            RuleKind::Geosite => geosite::normalize_tag(&self.value)?,
+        };
+        (!self.value.is_empty()).then_some(self)
+    }
 }
 
 pub fn normalize_domain(input: &str) -> Option<String> {
@@ -41,19 +57,17 @@ pub fn regex_error(pattern: &str) -> Option<String> {
 }
 
 pub fn create_rule(input: &str, kind: RuleKind) -> Option<DomainRule> {
-    let value = match kind {
-        RuleKind::Domain => normalize_domain(input)?,
-        RuleKind::Regex => input.trim().to_string(),
-    };
-    if kind == RuleKind::Regex && regex_error(&value).is_some() {
-        return None;
-    }
-    Some(DomainRule {
+    let rule = DomainRule {
         id: new_rule_id(),
-        value,
+        value: input.to_string(),
         kind,
         enabled: true,
-    })
+    }
+    .normalized()?;
+    if kind == RuleKind::Regex && regex_error(&rule.value).is_some() {
+        return None;
+    }
+    Some(rule)
 }
 
 fn new_rule_id() -> String {

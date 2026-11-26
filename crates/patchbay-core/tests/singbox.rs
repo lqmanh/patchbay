@@ -71,6 +71,7 @@ fn full_options() -> EngineOptions {
 
 const WIREGUARD_PROFILE: &str = "servers/tunnel.conf";
 const OPENVPN_PROFILE_PATH: &str = "servers/work.ovpn";
+const CACHE_DIR: &str = "/tmp/patchbay-test";
 
 fn generate(
     protocol: Protocol,
@@ -78,7 +79,14 @@ fn generate(
     profile: impl AsRef<Path>,
     options: &EngineOptions,
 ) -> String {
-    generate_config(protocol, conf, profile.as_ref(), options).expect("config")
+    generate_config(
+        protocol,
+        conf,
+        profile.as_ref(),
+        options,
+        Path::new(CACHE_DIR),
+    )
+    .expect("config")
 }
 
 fn config_for(conf: &str, options: &EngineOptions) -> Value {
@@ -172,6 +180,73 @@ fn keeps_regex_rules_as_domain_regex() {
 }
 
 #[test]
+fn routes_enabled_geosites_through_remote_rule_sets() {
+    let options = EngineOptions {
+        domains: vec![
+            rule("d", "medium.com", RuleKind::Domain, true),
+            rule("g1", "reddit", RuleKind::Geosite, true),
+            rule("g2", "youtube", RuleKind::Geosite, false),
+            rule("g3", "reddit", RuleKind::Geosite, true),
+        ],
+        ..base()
+    };
+    let generated = config(&options);
+    assert_eq!(
+        generated["route"]["rule_set"],
+        json!([{
+            "type": "remote",
+            "tag": "geosite-reddit",
+            "format": "binary",
+            "url": "https://raw.githubusercontent.com/SagerNet/sing-geosite/rule-set/geosite-reddit.srs",
+            "initial_path": "/tmp/patchbay-test/initial.srs",
+            "update_interval": "7d",
+        }])
+    );
+    assert_eq!(
+        generated["route"]["rules"],
+        json!([
+            {
+                "domain": ["medium.com"],
+                "domain_suffix": [".medium.com"],
+                "action": "route",
+                "outbound": "tunnel",
+            },
+            {
+                "rule_set": ["geosite-reddit"],
+                "action": "route",
+                "outbound": "tunnel",
+            },
+        ])
+    );
+    assert_eq!(
+        generated["dns"]["rules"],
+        json!([
+            {
+                "domain": ["medium.com"],
+                "domain_suffix": [".medium.com"],
+                "server": "dns-tunnel",
+            },
+            {
+                "rule_set": ["geosite-reddit"],
+                "server": "dns-tunnel",
+            },
+        ])
+    );
+    assert_eq!(
+        generated["experimental"]["cache_file"],
+        json!({ "enabled": true, "path": "/tmp/patchbay-test/cache.db" })
+    );
+    assert_eq!(
+        generated["http_clients"],
+        json!([{ "tag": "rule-set-download" }])
+    );
+    assert_eq!(
+        generated["route"]["default_http_client"],
+        "rule-set-download"
+    );
+}
+
+#[test]
 fn resolves_tunneled_domains_through_the_tunnel_dns() {
     let generated = config(&base());
     let servers = generated["dns"]["servers"].as_array().expect("servers");
@@ -219,15 +294,19 @@ fn empty_split_rules_tunnel_nothing() {
 fn full_mode_sends_everything_through_the_tunnel() {
     let options = EngineOptions {
         mode: Mode::Full,
+        domains: vec![rule("g", "reddit", RuleKind::Geosite, true)],
         ..base()
     };
     let generated = config(&options);
     assert_eq!(generated["route"]["rules"], json!([]));
     assert_eq!(generated["route"]["final"], "tunnel");
     assert_eq!(generated["route"]["default_domain_resolver"], "dns-direct");
+    assert!(generated["route"]["rule_set"].is_null());
     assert_eq!(generated["dns"]["rules"], json!([]));
     assert_eq!(generated["dns"]["final"], "dns-tunnel");
     assert_eq!(generated["endpoints"][0]["domain_resolver"], "dns-direct");
+    assert!(generated["experimental"].is_null());
+    assert!(generated["http_clients"].is_null());
 }
 
 #[test]
@@ -248,6 +327,7 @@ fn rejects_a_config_without_interface_or_peer_fields() {
             "[Interface]\nPrivateKey = x\n",
             Path::new(WIREGUARD_PROFILE),
             &base(),
+            Path::new(CACHE_DIR),
         )
         .is_err()
     );
@@ -410,6 +490,7 @@ fn rejects_openvpn_profiles_without_a_trust_anchor() {
         "client\nremote vpn.example.com 1194\n",
         Path::new(OPENVPN_PROFILE_PATH),
         &base(),
+        Path::new(CACHE_DIR),
     )
     .expect_err("trust anchor");
     assert!(format!("{error:#}").contains("missing ca"));
@@ -422,6 +503,7 @@ fn rejects_openvpn_tap_profiles() {
         "client\ndev tap0\nremote vpn.example.com 1194\n<ca>\nFAKE\n</ca>\n",
         Path::new(OPENVPN_PROFILE_PATH),
         &base(),
+        Path::new(CACHE_DIR),
     )
     .expect_err("tap mode");
     assert!(format!("{error:#}").contains("TAP"));

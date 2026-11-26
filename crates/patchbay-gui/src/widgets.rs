@@ -1,13 +1,14 @@
 use std::sync::{Arc, LazyLock};
 
 use gpui_kit::component::{
-    ActiveTheme, Icon, IconName, StyledExt as _,
+    ActiveTheme, Icon, IconName, IndexPath, StyledExt as _,
     empty::{
         Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyMediaVariant,
         EmptyTitle,
     },
     h_flex,
     scroll::ScrollableElement as _,
+    select::{SearchableVec, SelectDelegate, SelectEvent, SelectItem, SelectState},
     separator::Separator,
     v_flex,
 };
@@ -143,4 +144,70 @@ pub fn empty_state(
                 }),
         )
         .into_any_element()
+}
+
+/// Creates a select for `items` starting at `selected`, and forwards each
+/// confirmed pick to `on_confirm`.
+pub(crate) fn select<T, S>(
+    cx: &mut Context<S>,
+    window: &mut Window,
+    items: Vec<T>,
+    selected: Option<&T::Value>,
+    on_confirm: impl Fn(&mut S, T::Value, &mut Window, &mut Context<S>) + 'static,
+) -> (Entity<SelectState<Vec<T>>>, Subscription)
+where
+    T: SelectItem + 'static,
+    S: 'static,
+{
+    let index = selected_index(&items, selected);
+    let select = cx.new(|cx| SelectState::new(items, index, window, cx));
+    let subscription = confirm_subscription(cx, window, &select, on_confirm);
+    (select, subscription)
+}
+
+/// Like [`select`], with a search field in the open menu.
+pub(crate) fn searchable_select<T, S>(
+    cx: &mut Context<S>,
+    window: &mut Window,
+    items: Vec<T>,
+    selected: Option<&T::Value>,
+    on_confirm: impl Fn(&mut S, T::Value, &mut Window, &mut Context<S>) + 'static,
+) -> (Entity<SelectState<SearchableVec<T>>>, Subscription)
+where
+    T: SelectItem + 'static,
+    S: 'static,
+{
+    let index = selected_index(&items, selected);
+    let select = cx
+        .new(|cx| SelectState::new(SearchableVec::new(items), index, window, cx).searchable(true));
+    let subscription = confirm_subscription(cx, window, &select, on_confirm);
+    (select, subscription)
+}
+
+fn selected_index<T: SelectItem>(items: &[T], selected: Option<&T::Value>) -> Option<IndexPath> {
+    selected
+        .and_then(|value| items.iter().position(|item| item.value() == value))
+        .map(IndexPath::new)
+}
+
+fn confirm_subscription<D, S>(
+    cx: &mut Context<S>,
+    window: &mut Window,
+    select: &Entity<SelectState<D>>,
+    on_confirm: impl Fn(&mut S, <D::Item as SelectItem>::Value, &mut Window, &mut Context<S>) + 'static,
+) -> Subscription
+where
+    D: SelectDelegate + 'static,
+    <D::Item as SelectItem>::Value: PartialEq + Clone,
+    S: 'static,
+{
+    cx.subscribe_in(
+        select,
+        window,
+        move |this, _, event: &SelectEvent<D>, window, cx| {
+            if let SelectEvent::Confirm(Some(value)) = event {
+                on_confirm(this, value.clone(), window, cx);
+            }
+        },
+    )
 }

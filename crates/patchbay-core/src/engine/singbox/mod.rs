@@ -16,6 +16,11 @@ pub struct Singbox;
 
 const FALLBACK_BINARIES: [&str; 2] = ["/opt/homebrew/bin/sing-box", "/usr/local/bin/sing-box"];
 const MIN_SINGBOX_VERSION: (u64, u64, u64) = (1, 14, 0);
+pub(crate) const INITIAL_RULE_SET_FILE: &str = "initial.srs";
+
+// An empty binary rule set, compiled from `{"version":3,"rules":[]}`. Seeding
+// remote rule sets with it lets sing-box start before the first download.
+const EMPTY_RULE_SET: &[u8] = include_bytes!("empty.srs");
 
 impl TunnelEngine for Singbox {
     fn id(&self) -> &'static str {
@@ -31,14 +36,25 @@ impl TunnelEngine for Singbox {
         })
     }
 
+    fn prepare_files(&self, cache_dir: &Path) -> anyhow::Result<()> {
+        let path = cache_dir.join(INITIAL_RULE_SET_FILE);
+        if path.exists() {
+            return Ok(());
+        }
+        std::fs::create_dir_all(cache_dir)
+            .with_context(|| format!("creating {}", cache_dir.display()))?;
+        std::fs::write(&path, EMPTY_RULE_SET).with_context(|| format!("writing {}", path.display()))
+    }
+
     fn render_config(
         &self,
         protocol: Protocol,
         server_conf: &str,
         profile: &Path,
         options: &EngineOptions,
+        cache_dir: &Path,
     ) -> anyhow::Result<String> {
-        generate_config(protocol, server_conf, profile, options)
+        generate_config(protocol, server_conf, profile, options, cache_dir)
     }
 
     fn run_args(&self, config_path: &Path) -> Vec<String> {
@@ -122,6 +138,14 @@ mod tests {
         );
         assert_eq!(parse_version("sing-box version 2.0"), Some((2, 0, 0)));
         assert_eq!(parse_version("nonsense"), None);
+    }
+
+    #[test]
+    fn writes_the_initial_rule_set() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        Singbox.prepare_files(dir.path()).expect("prepare");
+        let path = dir.path().join(INITIAL_RULE_SET_FILE);
+        assert_eq!(std::fs::read(&path).expect("read"), EMPTY_RULE_SET);
     }
 
     #[test]

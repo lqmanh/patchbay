@@ -8,7 +8,7 @@
 
 ## Features
 
-- Split or full tunnel, with domain and regex rules
+- Split or full tunnel, with domain, regex, and geosite rules
 - WireGuard and OpenVPN servers
 - System-wide interception via the macOS SOCKS proxy
 - DNS-over-HTTPS for direct traffic
