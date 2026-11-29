@@ -46,10 +46,10 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Bundle
-        run: scripts/bundle.sh
+        run: cargo xtask bundle
 
       - name: Package
-        run: scripts/dmg.sh
+        run: cargo xtask dmg
 
       - name: Upload the dry-run artifact
         if: github.event_name == 'workflow_dispatch'

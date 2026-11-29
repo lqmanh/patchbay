@@ -4,6 +4,7 @@ members = [
     "crates/patchbay-core",
     "crates/patchbay-cli",
     "crates/patchbay-gui",
+    "xtask",
 ]
 
 [workspace.package]
@@ -13,22 +14,27 @@ rust-version = "1.100"
 license = "MIT"
 
 [workspace.dependencies]
-gpui-kit = "=0.10.0"
+gpui-kit = "0.10.0"
 
 # GUI-only dependencies.
-png = "=0.18.1"
-tray-icon = { version = "=0.26.1", default-features = false }
+png = "0.18.1"
+tray-icon = { version = "0.26.1", default-features = false }
 
 # Core-only dependencies.
-nix = { version = "=0.32.0", features = ["process", "signal", "user"] }
-regex-syntax = "=0.8.12"
-uuid = { version = "=1.29.3", features = ["v4"] }
+nix = { version = "0.32.0", features = ["process", "signal", "user"] }
+regex-syntax = "0.8.12"
+uuid = { version = "1.29.3", features = ["v4"] }
+
+# xtask-only dependencies. resvg matches what GPUI renders SVGs with.
+clap = { version = "4.6.10", features = ["derive"] }
+resvg = { version = "0.46.0", default-features = false }
+xshell = "0.2.7"
 
 # Shared dependencies.
-anyhow = "=1.0.104"
-serde = { version = "=1.0.229", features = ["derive"] }
-serde_json = { version = "=1.0.154", features = ["preserve_order"] }
-tempfile = "=3.27.0"
+anyhow = "1.0.104"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = { version = "1.0.154", features = ["preserve_order"] }
+tempfile = "3.27.0"
 
 [profile.release]
 strip = true

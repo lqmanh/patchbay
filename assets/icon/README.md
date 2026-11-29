@@ -4,14 +4,13 @@ Patchbay's app icon and menu bar icons share one idea: a patch panel with two ca
 
 ## App icon
 
-| File                   | Use                                                                                                    |
-| ---------------------- | ------------------------------------------------------------------------------------------------------ |
-| `patchbay.svg`         | Master: 1024 × 1024 canvas on the macOS icon grid. Edit this first.                                    |
-| `patchbay-mark.svg`    | In-app logo (sidebar, About): the tile without margin or shadow, 64 × 64 so GPUI renders it at 128 px. |
-| `patchbay-artwork.svg` | Jacks and cables without the tile, for other platforms (Windows, Linux) and docs.                      |
-| `AppIcon.icns`         | Generated; not yet referenced by an app bundle.                                                        |
+| File                   | Use                                                                                                                 |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `patchbay-artwork.svg` | Master: jacks and cables without the tile, for other platforms (Windows, Linux) and docs. Edit only this.           |
+| `patchbay.svg`         | Generated logo (app sidebar, About, docs): the tile without margin or shadow, 64 × 64 so GPUI renders it at 128 px. |
+| `AppIcon.icns`         | Generated: the tile on the macOS icon grid, with its shadow; not yet referenced by an app bundle.                   |
 
-The three SVGs share the `#artwork` group verbatim; change it in all of them.
+`cargo xtask icons` generates both by placing the artwork on the tile, so they can't drift apart. Only the `.icns` sits on Apple's icon grid.
 
 ### Rules
 
@@ -22,7 +21,7 @@ The three SVGs share the `#artwork` group verbatim; change it in all of them.
 
 ### Palette
 
-Tile `#ecdcc9`, jack `#f8efe4`, socket `#3a2c20`. Tile shadow (master only): black 28%, 2 down, blur 2.
+Tile `#ecdcc9`, jack `#f8efe4`, socket `#3a2c20`. Tile shadow (`.icns` only): black 28%, 2 down, blur 2.
 
 |                                     | Direct                | VPN                   |
 | ----------------------------------- | --------------------- | --------------------- |
@@ -33,7 +32,7 @@ Tile `#ecdcc9`, jack `#f8efe4`, socket `#3a2c20`. Tile shadow (master only): bla
 
 In the 160-unit design grid:
 
-- **Canvas:** the tile spans 824 px centered on 1024 px (100 px margin), per Apple's macOS icon grid.
+- **`.icns` canvas:** the tile spans 824 px centered on 1024 px (100 px margin), per Apple's macOS icon grid.
 - **Tile:** continuous-corner square, radius 36 (22.5%), 60% corner smoothing (as in Figma).
 - **Artwork:** scaled 1.1× around the tile center (`matrix(1.1 0 0 1.1 -8 -8)`).
 - **Jacks:** 3 × 2 at x = 40, 80, 120 and y = 56, 104. Radius 12 (gaps 16 across, 24 down).
@@ -70,9 +69,8 @@ In points on a 22 × 16 canvas (menu bar items get at most 22 pt of the 24 pt me
 
 ## Export
 
-The exports are committed so builds don't need these tools. Re-run `./build.sh` after editing any SVG and commit the outputs with it.
+The exports are committed so builds don't need to regenerate them. Re-run `cargo xtask icons` after editing `patchbay-artwork.svg` or a menu bar SVG and commit the outputs with it. It renders with the resvg version pinned in the workspace, the same one GPUI uses.
 
 ```sh
-cargo install resvg   # once; the same renderer GPUI uses
-./build.sh            # AppIcon.icns (16–512 pt, @1x/@2x), menubar-*.png (22 × 16) and @2x.png (44 × 32)
+cargo xtask icons      # patchbay.svg, AppIcon.icns (16–512 pt, @1x/@2x), menubar-*.png (22 × 16) and @2x.png (44 × 32)
 ```

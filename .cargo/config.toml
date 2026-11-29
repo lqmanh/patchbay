@@ -1,4 +1,7 @@
+[alias]
+xtask = "run -p xtask --"
+
 [env]
 # The minimum macOS (Rust defaults to 11.0), for every build so tests and local
-# builds match the bundle. Keep in sync with scripts/bundle.sh.
+# builds match the bundle. Keep in sync with platform/macos/Info.plist.
 MACOSX_DEPLOYMENT_TARGET = "26.0"

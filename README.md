@@ -54,8 +54,8 @@ cargo run -p patchbay-gui                       # desktop app
 cargo run -p patchbay-cli -- intercept on|off   # headless control (also used by the login agent)
 cargo run -p patchbay-cli -- smoke [server]     # start sing-box, verify the tunnel, stop it
 cargo test --workspace                          # unit tests
-scripts/bundle.sh                               # build dist/Patchbay.app
-scripts/dmg.sh                                  # package it as dist/Patchbay-<version>.dmg
+cargo xtask bundle                              # build dist/Patchbay.app
+cargo xtask dmg                                 # package it as dist/Patchbay-<version>.dmg
 ```
 
 ## Credits

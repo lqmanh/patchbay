@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="20 20 120 120">
-  <!-- Artwork without the tile, for other platforms and docs. Keep in sync with patchbay.svg -->
+  <!-- Master: jacks and cables without the tile. `cargo xtask icons` generates patchbay.svg and AppIcon.icns from it. See README.md -->
   <defs>
     <linearGradient id="direct-gradient" gradientUnits="userSpaceOnUse" x1="80" y1="56" x2="80" y2="104">
       <stop offset="0" stop-color="#8f7964"/>

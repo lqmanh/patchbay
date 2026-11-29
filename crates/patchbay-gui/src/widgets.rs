@@ -22,7 +22,7 @@ pub const MENU_WIDTH: Pixels = px(240.);
 static LOGO: LazyLock<Arc<Image>> = LazyLock::new(|| {
     Arc::new(Image::from_bytes(
         ImageFormat::Svg,
-        include_bytes!("../../../assets/icon/patchbay-mark.svg").to_vec(),
+        include_bytes!("../../../assets/icon/patchbay.svg").to_vec(),
     ))
 });
 
