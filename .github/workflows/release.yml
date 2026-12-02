@@ -1,48 +1,71 @@
 name: Release
 
 on:
-  push:
-    tags: ["v*"]
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
 
-jobs:
-  release:
-    runs-on: macos-26
-    permissions:
-      actions: read
-      contents: write
-    steps:
-      - name: Check that CI passed
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          passed="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --commit "$GITHUB_SHA" --status success --limit 1 --json databaseId --jq length)"
-          if [ "$passed" = 0 ]; then
-            echo "CI has not passed on $GITHUB_SHA"
-            exit 1
-          fi
+concurrency:
+  group: release
+  cancel-in-progress: false
 
+jobs:
+  version:
+    if: github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      release: ${{ steps.check.outputs.release }}
+      tag: ${{ steps.check.outputs.tag }}
+      version: ${{ steps.check.outputs.version }}
+    steps:
       - uses: actions/checkout@v7
         with:
-          # Build scripts run in this job; keep the write token out of .git/config.
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
           persist-credentials: false
 
       - name: Check the version
-        id: version
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           version="$(awk -F'"' '/^version = / { print $2; exit }' Cargo.toml)"
-          if [ "$GITHUB_REF_TYPE" = tag ] && [ "v$version" != "$GITHUB_REF_NAME" ]; then
-            echo "tag $GITHUB_REF_NAME does not match the Cargo.toml version v$version"
-            exit 1
+          tag="v$version"
+
+          release=true
+          if [ "$GITHUB_EVENT_NAME" = workflow_run ] && gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "release $tag already exists; skipping"
+            release=false
           fi
+
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "release=$release" >> "$GITHUB_OUTPUT"
+
+  release:
+    needs: version
+    if: needs.version.outputs.release == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          # Build scripts run in this job; keep the write token out of .git/config.
+          persist-credentials: false
 
       - name: Install the pinned toolchain
         run: rustup toolchain install
 
       - uses: Swatinem/rust-cache@v2
         with:
-          # Tags can only restore main's cache; a dry run on main warms it.
+          # Only main saves the cache; dry runs on branches just restore it.
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Bundle
@@ -55,11 +78,13 @@ jobs:
         if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v7
         with:
-          name: Patchbay-${{ steps.version.outputs.version }}
-          path: dist/Patchbay-${{ steps.version.outputs.version }}.dmg
+          name: Patchbay-${{ needs.version.outputs.version }}
+          path: dist/Patchbay-${{ needs.version.outputs.version }}.dmg
+          compression-level: 0
+          retention-days: 7
 
       - name: Publish the release
-        if: startsWith(github.ref, 'refs/tags/')
+        if: github.event_name == 'workflow_run'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" "dist/Patchbay-${{ steps.version.outputs.version }}.dmg" --generate-notes
+        run: gh release create "${{ needs.version.outputs.tag }}" "dist/Patchbay-${{ needs.version.outputs.version }}.dmg" --target "${{ github.event.workflow_run.head_sha }}" --generate-notes
